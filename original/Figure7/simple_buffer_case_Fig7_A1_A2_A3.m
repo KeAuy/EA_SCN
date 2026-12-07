@@ -1,7 +1,7 @@
 clear,clc;
 %%
 eta = 1;
-N  = 100;
+N  = 1400;
 N1 = 100;
 lambda_vec = logspace(-3,2,N1)';
 nu_vec = logspace(-3, 2, N1)';
