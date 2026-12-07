@@ -7,7 +7,7 @@ clear; clc;
 %点数如果不选择多一点，Fig4-C的Dbl-Exp Global 会出现比较大的误差，Fig4-A,Fig4-B可以使用N=100
 % If the number of points is not increased, It will be significant errors in Dbl-Exp Global of Fig4-C. 
 % For Fig4-A and Fig4-B, N = 100 can be used.
-N = 1000;   
+N = 100;   
 
 lambda = 20.0;
 eta = 1;
