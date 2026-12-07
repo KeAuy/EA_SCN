@@ -1,6 +1,6 @@
 clear; clc;
 
-eta     = 1;
+eta     = 10;
 b0_test = 0.5;
 N       = 100;
 Nlam    = 100;
@@ -12,7 +12,7 @@ nu_v     = logspace(-3, 2, Nnu);
 
 options = bvpset('NMax', 50000, 'RelTol', 1e-6, 'AbsTol', 1e-6);
 
-b0 = zeros(Nlam, Nnu);
+b0 = zeros(Nnu, Nlam);
 
 use_pb = license('test', 'Distrib_Computing_Toolbox') && ~isempty(ver('parallel'));
 if use_pb
@@ -47,4 +47,4 @@ parfor i = 1:Nlam
     if use_pb, send(dq, i); end
 end
 
-save('b0_Fig6.mat', 'b0');
+save('b0_Fig7_B.mat', 'b0');
