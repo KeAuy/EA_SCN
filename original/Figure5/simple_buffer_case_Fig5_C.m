@@ -4,8 +4,8 @@ lambda   = 20.0;
 eta      = 1.0;
 N        = 100;
 N1       = 100;
-tol      = 1e-6;
-max_iter = 500;
+tol      = 1e-4;
+max_iter = 1000;
 nu_vec = logspace(-3, 2, N1)';
 
 k_idx  = (1:N)';
@@ -30,7 +30,7 @@ for j = 1:N1
     b_frob(:, j) = b0j + c1_j .* r_vec + c2_j .* (r_vec.^2);
 end
 
-b_asymp = zeros(N, N);
+b_asymp = zeros(N, N1);
 
 for j = 1:N1
     q_j = q_vec(j);
@@ -45,9 +45,9 @@ rel_disc   = abs(b_frob - b_asymp) ./ (abs(b_frob) + abs(b_asymp));
 [~, idx_switch] = min(rel_disc, [], 1);
 r_switch   = r_vec(idx_switch);
 
-b_init = zeros(N, N);
+b_init = zeros(N, N1);
 
-for j = 1:N1
+for j = 1:N
     mask = r_vec < r_switch(j);
 
     b_init(:, j) = double(mask).*b_frob(:, j) ...
@@ -198,8 +198,8 @@ A2 = B2 - q_vec .* (B1 - eta*(q_vec.^2));
 B1_vec = zeros(N1,1);
 B2_vec = zeros(N1,1);
 
-options = optimoptions('fsolve','Display','none','TolFun',1e-14,...
-    'TolX',1e-14,'MaxIterations',500);
+options = optimoptions('fsolve','Display','none','TolFun',1e-6,...
+    'TolX',1e-6,'MaxIterations',500);
 flag = zeros(N1,1);
 
 for i = 1:N1
@@ -229,7 +229,7 @@ end
 
 figure; hold on; box off;
 cmap_pade = jet(N);
-for j = 1:N
+for j = 1:N1
     plot(r_vec, b_Pade2(:,j), 'LineWidth', 1.5, 'Color', cmap_pade(j,:));
 end
 set(gca, 'XScale', 'log');
@@ -455,7 +455,7 @@ log_err_DblExpGlobal  = log10(mean_err_DblExpGlobal);
 figure; hold on; box on;
 plot(nu_vec, log_err_RBA2,       '--', 'Color',  'r', 'LineWidth', 2.5);
 plot(nu_vec, log_err_Pade2,      '--', 'Color',  'g', 'LineWidth', 2.5);
-plot(nu_vec(1:60), log_err_ExpPade(1:60),      '--.', 'Color',  'k', 'LineWidth', 2.5);
+plot(nu_vec(1:60), log_err_ExpPade(1:60),      '-.', 'Color',  'k', 'LineWidth', 2.5);
 plot(nu_vec, log_err_ExpGlobal,      '-', 'Color',  'b', 'LineWidth', 2.5);
 plot(nu_vec, log_err_DblExpVar,      ':', 'Color',  'm', 'LineWidth', 2.5);
 plot(nu_vec, log_err_DblExpGlobal,      '-', 'Color',  'm', 'LineWidth', 2.5);
