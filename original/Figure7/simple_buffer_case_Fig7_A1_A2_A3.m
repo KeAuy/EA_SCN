@@ -1,6 +1,7 @@
 clear,clc;
+%%
 eta = 1;
-N  = 800;
+N  = 100;
 N1 = 100;
 lambda_vec = logspace(-3,2,N1)';
 nu_vec = logspace(-3, 2, N1)';
@@ -19,14 +20,17 @@ h_R = r_vec .* (alpha_r - 1);
 
 NLAM = numel(lambda_vec);
 NNU  = numel(nu_vec);
+
 LAM  = reshape(lambda_vec, 1, NLAM);
+nu1 = reshape(nu_vec, 1, 1, []);   
+r1  = reshape(r_vec,  [], 1, 1); 
 
 b_num = zeros(N,NLAM, NNU);
 res_l = zeros(NLAM, NNU);
 
-temp  = load("b0_Fig6.mat");
+temp  = load("b0_Fig7_A.mat");
 b_r0  = temp.b0;
-
+%% b_num
 for j = 1:NNU
     nu  = nu_vec(j);
     q   = 1/(eta + nu);
@@ -46,25 +50,19 @@ for j = 1:NNU
     msk = r_vec < rsw;
     b   = double(msk).*b_frob + double(~msk).*b_asymp;
 
-    xtol = 1e-12;
-
     for it = 1:max_iter
         F   = compute_F(b0j, b, r_vec, h_L, h_R, LAM, nu, eta);
         res = max(abs(F), [], 1);
         if max(res) < tol, break; end
-
         [aL, aD, aR] = compute_J(b, r_vec, h_L, h_R, LAM, nu, eta);
         delta = tridiag_solve_vec(aL, aD, aR, -F);
-
-        stp = max(abs(delta), [], 1) ./ (1 + max(abs(b), [], 1));
-        if all(stp < xtol), break; end
 
         t = ones(1, NLAM);
         for ls = 1:max_iter
             bt  = b + t.*delta;
             Ft  = compute_F(b0j, bt, r_vec, h_L, h_R, LAM, nu, eta);
             rt  = max(abs(Ft), [], 1);
-            bad = (stp >= xtol) & (rt > (1 - 1e-4*t).*res);
+            bad = rt > (1 - 1e-4*t).*res;
             if ~any(bad), break; end
             t(bad) = 0.5*t(bad);
         end
@@ -74,11 +72,10 @@ for j = 1:NNU
     b_num(:,:,j) = b;
     F = compute_F(b0j, b, r_vec, h_L, h_R, LAM, nu, eta);
     res_l(:,j) = max(abs(F), [], 1);
-    fprintf('nu = %.3e 完成：Newton %2d 步，max|F| = %.2e，最大相对步长 %.1e\n', ...
-            nu, it, max(res_l(:,j)), max(stp));
+    fprintf('nu = %.3e 完成：Newton %2d 步, max|F| = %.2e \n', nu, it, max(res_l(:,j)));
 end
-save('b_num_Fig6_A1A2.mat',"b_num");
-
+save('b_num_Fig7_A.mat',"b_num");
+%% pade2
 LAM = reshape(lambda_vec(:), 1, [], 1);
 NU  = reshape(nu_vec(:),     1, 1, []);
 QV  = 1 ./ (eta + NU);
@@ -138,7 +135,7 @@ A2 = B2 - QV.*(B1 - eta*QV.^2);
 
 RV = reshape(r_vec(:), [], 1, 1);
 b_Pade2 = (RV.^2 + A1.*RV + A2) ./ (RV.^2 + B1.*RV + B2);
-
+%% RBA2
 RV  = reshape(r_vec(:),       [], 1, 1);
 LAM = reshape(lambda_vec(:),  1, [], 1);
 NU  = reshape(nu_vec(:),      1, 1, []);
@@ -151,88 +148,12 @@ b_RBA = b_RBA + 0*LAM;
 
 b_RBA2 = b_RBA + 2*LAM*eta ./ ((1 + RV./QV).^2 - 4*NU.*RV).^2;
 
+%% DblExpVar 
 RV  = reshape(r_vec(:),      [], 1, 1);
 LAM = reshape(lambda_vec(:), 1, [], 1);
 NU  = reshape(nu_vec(:),     1, 1, []);
 QV  = 1 ./ (eta + NU);
-
-P_exp_pade = 6 + (eta*(QV.^2).*(1 - eta*QV))./LAM;
-Q_exp_pade = (1./P_exp_pade).*(6 + (eta*(QV.^2))./(2*LAM));
-R_exp_pade = Q_exp_pade.*(1 - 2*LAM./QV) + (2*eta^2*(QV.^2))./P_exp_pade;
-U_exp_pade = R_exp_pade/3 - (Q_exp_pade.^2)/2;
-V_exp_pade = Q_exp_pade.*(R_exp_pade - Q_exp_pade.^2) + (12*LAM)./(QV.*P_exp_pade);
-W_exp_pade = (Q_exp_pade.^2).*(R_exp_pade/3 - Q_exp_pade.^2/4) ...
-           + 4*LAM.*((6*(Q_exp_pade + LAM./QV) - eta^2*QV.^2)./(3*QV.*P_exp_pade));
-
-E_exp_pade = (V_exp_pade.^2).*((V_exp_pade.^2)/4 ...
-           + U_exp_pade.*(U_exp_pade.^2 - 3*W_exp_pade)) ...
-           - W_exp_pade.*(W_exp_pade - 3*U_exp_pade.^2).^2;
-
-G_exp_pade = V_exp_pade.^2/2 + U_exp_pade.*(U_exp_pade.^2 - 3*W_exp_pade) ...
-           + sqrt(complex(E_exp_pade));
-cG = G_exp_pade.^(1/3);
-
-H_exp_pade = (W_exp_pade + U_exp_pade.^2)./cG + cG - 2*U_exp_pade;
-
-alpha_exp_pade = (sqrt(H_exp_pade) - Q_exp_pade ...
-    + sqrt(2*V_exp_pade./sqrt(H_exp_pade) - H_exp_pade - 6*U_exp_pade))./(2*LAM);
-
-beta_exp_pade = eta*QV.^3 ./ (QV.*alpha_exp_pade.*(LAM.*alpha_exp_pade + 1) - 1);
-
-b_exp_pade = 1 + QV.*((exp(-alpha_exp_pade.*RV) - 1)./RV) ...
-               + (QV.^3*eta)./(beta_exp_pade + RV.^2);
-
-RV  = reshape(r_vec(:),      [], 1, 1);
-LAM = reshape(lambda_vec(:), 1, [], 1);
-NU  = reshape(nu_vec(:),     1, 1, []);
-QV  = 1 ./ (eta + NU);
-
-P_Dbl_Exp_Var = LAM*(8*log(2) - 5) ...
-              + ((4/3)*(QV.^2)*eta).*(1 - eta*QV).*(1 - 3*log(4/3));
-Q_Dbl_Exp_Var = LAM + ((2/3)*(QV.^2)*eta) ...
-              .* (1 - 6*log(9/8) + (2*QV*eta).*(1 - 6*log(4/3)));
-R_Dbl_Exp_Var = (QV*eta + 2)/3;
-
-W_Dbl_Exp_Var = 3*eta*(QV.^2).*P_Dbl_Exp_Var;
-E_Dbl_Exp_Var = (Q_Dbl_Exp_Var.^2) + W_Dbl_Exp_Var.*R_Dbl_Exp_Var;
-F_Dbl_Exp_Var = (3/2)*(Q_Dbl_Exp_Var.*R_Dbl_Exp_Var ...
-              - W_Dbl_Exp_Var./QV).*W_Dbl_Exp_Var + Q_Dbl_Exp_Var.^3;
-
-pk   = [1/2 + (sqrt(3)/2)*1i;  1/2 - (sqrt(3)/2)*1i;  -1];
-Cbrt = (sqrt(complex(F_Dbl_Exp_Var.^2 - E_Dbl_Exp_Var.^3)) ...
-        + F_Dbl_Exp_Var).^(1/3);
-
-AL3 = zeros(3, numel(lambda_vec), numel(nu_vec));
-for k = 1:3
-    Gk = pk(k) * Cbrt;
-    AL3(k,:,:) = reshape((Q_Dbl_Exp_Var - Gk - E_Dbl_Exp_Var./Gk) ...
-                         ./ W_Dbl_Exp_Var, 1, numel(lambda_vec), numel(nu_vec));
-end
-
-ALr   = reshape(AL3, 3, []);
-b0_3d = 1 - QV.*AL3 + 0.5*eta*QV.^3.*AL3.^2;
-b0r   = reshape(b0_3d, 3, []);
-
-ok = abs(imag(ALr)) < 1e-10*max(1,abs(ALr)) & real(ALr) > 0 ...
-     & real(b0r) > 0 & real(b0r) < 1;
-
-score = real(ALr);  score(~ok) = Inf;
-[best1, kb] = min(score, [], 1);
-
-score2 = real(ALr); score2(real(ALr) <= 0) = Inf;
-[best2, kb2] = min(score2, [], 1);
-need1 = ~isfinite(best1);  kb(need1) = kb2(need1);
-
-need2 = ~isfinite(best1) & ~isfinite(best2);
-if any(need2), [~, kb3] = max(real(ALr), [], 1); kb(need2) = kb3(need2); end
-
-ALPHA_Dbl_Exp_Var = reshape(ALr(sub2ind(size(ALr), kb, 1:size(ALr,2))), ...
-                            1, numel(lambda_vec), numel(nu_vec));
-
-DblExpVar = 1 + QV.*((exp(-ALPHA_Dbl_Exp_Var.*RV) - 1)./RV) ...
-          - (QV.^3)*eta.*((exp(-ALPHA_Dbl_Exp_Var.*RV) ...
-             .*(1 + ALPHA_Dbl_Exp_Var.*RV) - 1)./RV.^2);
-
+%% Dbl_Exp_Global
 RV  = reshape(r_vec(:),      [], 1, 1);
 LAM = reshape(lambda_vec(:), 1, [], 1);
 NU  = reshape(nu_vec(:),     1, 1, []);
@@ -256,45 +177,89 @@ ALPHA_Dbl_Exp_Global = (Q_Dbl_Exp_Global - G_Dbl_Exp_Global ...
 
 DblExpGlobal = 1 + QV.*((exp(-ALPHA_Dbl_Exp_Global.*RV) - 1)./RV) ...
              - (QV.^3)*eta.*((exp(-ALPHA_Dbl_Exp_Global.*RV).*(1 + ALPHA_Dbl_Exp_Global.*RV) - 1)./RV.^2);
+%% c(r)
+% c_num
+c_num = zeros(N,NLAM, NNU);
+c_num = nu1 .* (b_num - 1) + 1./r1;  
 
-RV  = reshape(r_vec(:),      [], 1, 1);
-LAM = reshape(lambda_vec(:), 1, [], 1);
-NU  = reshape(nu_vec(:),     1, 1, []);
-QV  = 1 ./ (eta + NU);
+% c_pade2
+c_Pade2 = zeros(N,NLAM, NNU);
+c_Pade2  = nu1 .* (b_Pade2  - 1) + 1./r1;
 
-S_expglobal     = log(3/2) + QV*eta*log(4/3);
-alpha_expglobal = (sqrt(S_expglobal.^2 + LAM./QV) - S_expglobal)./LAM;
+% c_RBA2
+c_RBA2 = zeros(N,NLAM, NNU);
+c_RBA2= nu1 .* (b_RBA2  - 1) + 1./r1; 
 
-ExpGlobal = 1 + QV.*((exp(-alpha_expglobal.*RV) - 1)./RV);
-
-methods = {'Pade2', 'RBA2','Exp-Pade',  'Dbl-ExpGlobal','ExpGlobal'};
-B       = {b_Pade2, b_RBA2, b_exp_pade,  DblExpGlobal, ExpGlobal};
+% c_DblExp-Global
+c_DblExpGlobal = zeros(N,NLAM, NNU);
+c_DblExpGlobal = nu1 .* (DblExpGlobal  - 1) + 1./r1; 
+%% 最优方法编号
+methods = {'Pade2', 'RBA2', 'Dbl-ExpGlobal'};
+B       = {b_Pade2, b_RBA2, DblExpGlobal};
+C       = {c_Pade2, c_RBA2, c_DblExpGlobal};
+USE_REAL = true;      
 
 nM   = numel(methods);
 Nlam = numel(lambda_vec);
 Nnu  = numel(nu_vec);
 
-E = nan(Nlam, Nnu, nM);
+Gout = zeros(Nnu, Nlam, nM); 
+Cout = zeros(Nnu, Nlam, nM); 
 
 for i = 1:nM
-    A = B{i};
-    D = abs(real(A) - b_num);
-    E(:,:,i) = reshape(mean(D, 1), Nlam, Nnu);
+    Bi = B{i}; 
+    Ci = C{i};
+
+    if isreal(Bi)
+        F = abs(Bi - b_num);
+    else
+        F = abs(real(Bi) - b_num);
+        
+    end
+
+    if isreal(Ci)
+        Cii = abs(log(Ci) - log(c_num));
+    else
+        Cii = abs(log(real(Ci)) - log(c_num));
+    end
+
+    Gout(:,:,i) = reshape(mean(F, 1), Nnu, Nlam);  
+    Cout(:,:,i) = reshape(mean(Cii, 1), Nnu, Nlam);  
 end
 
-[Emin, winner] = min(E, [], 3);
+% 1 = Pade2, 2 = RBA2, 3 = DblExpGlobal
+alpha_global_mat = reshape(ALPHA_Dbl_Exp_Global, Nnu, Nlam);
 
-methods = {'Pade2', 'RBA2', 'Exp-Pade','DblExp-Global','Exp-Global'};
-nameList = {'Pade2', 'RBA2','Exp-Pade',  'DblExp-Global','Exp-Global'};
+W7 = ones(Nnu, Nlam);   % 默认 Pade2
 
-colList  = [ 0.13 0.69 0.30;
-             0.55 0.10 0.10;
-             0.50 0.50 0.50;
-             0.9961 0.4844  0.9922;
-             0.00 0.00 0.90];
+% ln(nu) < 0.1 且 lambda*eta < 0.03 -> RBA2
+isRBA = (nu_vec.*lambda_vec' < 0.1) & (lambda_vec * eta < 0.03);
+W7(isRBA) = 2;
+
+% 若 DblExp-Global 的 alpha 为实 -> DblExp-Global
+isRealGlobal = abs(imag(alpha_global_mat)) < 1e-5;
+W7(~isRBA & isRealGlobal) = 3;
+
+Bsel = zeros(Nnu, Nlam);
+Csel = zeros(Nnu, Nlam);
+for i = 1:Nnu
+    for j = 1:Nlam
+        k = W7(i,j);
+        Bsel(i,j) = Gout(i,j,k);   
+        Csel(i,j) = Cout(i,j,k);
+    end
+end
+%% 画图 
+methods = {'Pade2', 'RBA2', 'DblExp-Global'};
+nameList = {'Pade2', 'RBA2', 'DblExp-Global'};
 
 nM   = numel(methods);
 cmap = zeros(nM, 3);
+
+colList = [0.13 0.69 0.30;   % Pade2  绿
+           0.55 0.10 0.10;   % RBA2  暗红
+           0.9961 0.4844  0.9922;   % DblExp-Global 粉
+];
 for i = 1:nM
     k = find(strcmp(nameList, methods{i}), 1);
     if isempty(k)
@@ -308,17 +273,16 @@ end
 NaNcol = [0.97 0.97 0.97];
 cmapFull = [cmap; NaNcol];
 
-W = winner;
-
 figure('Color','w','Position',[100 100 720 560]);
-imagesc(nu_vec, lambda_vec, W);
+imagesc(nu_vec, lambda_vec, W7);     
 set(gca,'XScale','log','YScale','log');
-axis xy;
+axis xy;                                 
 clim([0.5, nM + 1.5]);
-colormap(gca, cmapFull);
-cb = colorbar; cb.Ticks = 1:nM+1; cb.TickLabels = [methods, {'none'}];
+cb = colorbar;
+cb.Ticks = 1:nM+1; cb.TickLabels = [methods, {'none'}];
 xlabel('\nu'); ylabel('\lambda');
 title(sprintf('最优方法分区  (\\eta = %g)', eta));
+
 colormap(gca, cmapFull);
 cb = colorbar;
 cb.Ticks      = 1:nM+1;
@@ -326,29 +290,21 @@ cb.TickLabels = [methods, {'none'}];
 cb.FontSize   = 9;
 box on;
 exportgraphics(gcf, 'winner_map.png', 'Resolution', 160);
-fprintf('已保存 winner_map.png\n');
-
-A_v = eta * (QV.^2) .* P_Dbl_Exp_Var;
-B_v = -Q_Dbl_Exp_Var;
-C_v = -R_Dbl_Exp_Var;
-D_v = 1 ./ QV;
-
-Delta_v = 18*A_v.*B_v.*C_v.*D_v - 4*B_v.^3.*D_v + B_v.^2.*C_v.^2 - 4*A_v.*C_v.^3 - 27*A_v.^2.*D_v.^2;
-
-Delta_v = reshape(Delta_v, Nlam, Nnu);
-s_v = max(abs(Delta_v(:)));
-if s_v > 0
-    Delta_v = Delta_v / s_v;
-end
-
+fprintf('已保存 winner_map_1.png\n');
+%% 等值线 
+% DblExp-Global 
 A_g = eta * (QV.^2) .* P_Dbl_Exp_Global;
 B_g = -Q_Dbl_Exp_Global;
 C_g = -R_Dbl_Exp_Global;
 D_g = 1 ./ QV;
 
-Delta_g = 18*A_g.*B_g.*C_g.*D_g - 4*B_g.^3.*D_g + B_g.^2.*C_g.^2 - 4*A_g.*C_g.^3 - 27*A_g.^2.*D_g.^2;
+Delta_g = 18*A_g.*B_g.*C_g.*D_g ...
+        - 4*B_g.^3.*D_g ...
+        + B_g.^2.*C_g.^2 ...
+        - 4*A_g.*C_g.^3 ...
+        - 27*A_g.^2.*D_g.^2;
 
-Delta_g = reshape(Delta_g, Nlam, Nnu);
+Delta_g = reshape(Delta_g, NLAM, NNU);
 s_g = max(abs(Delta_g(:)));
 if s_g > 0
     Delta_g = Delta_g / s_g;
@@ -357,21 +313,36 @@ end
 ax = gca;
 hold(ax, 'on');
 
-if any(Delta_v(:) < 0) && any(Delta_v(:) > 0)
-    contour(ax, nu_vec, lambda_vec, Delta_v, [0 0], ...
-            'LineColor', [0.85 0.85 0.85], 'LineWidth', 1.0);
-end
-
+% DblExp-Global：黄色
 if any(Delta_g(:) < 0) && any(Delta_g(:) > 0)
     contour(ax, nu_vec, lambda_vec, Delta_g, [0 0], ...
             'LineColor', [0.85 0.65 0.00], 'LineWidth', 1.0);
 end
 hold(ax, 'off');
+%%
+grayscale = log10(Bsel);
+[X,Y] = meshgrid(nu_vec,lambda_vec);
+Z = grayscale;
 
-Z = log10(Emin);
+bad = ~isfinite(Bsel);
+Z(bad) = NaN;
+
+zlo = -6;  zhi = -2;
+Z = min(max(Z, zlo), zhi);
+Z(bad) = NaN;
 
 figure('Color','w');
+
 contourf(nu_vec, lambda_vec, Z);
+hold on
+hold off
+
+colormap(bone);
+clim([zlo zhi]);         
+
+cb = colorbar;
+cb.Ticks = -6:1:-2;
+
 
 set(gca, 'XScale','log', 'YScale','log', ...
          'XLim',[1e-3 1e2], 'YLim',[1e-3 1e2], ...
@@ -379,9 +350,51 @@ set(gca, 'XScale','log', 'YScale','log', ...
          'XTickLabel',{'10^{-3}','10^{-2}','10^{-1}','10^0','10^1','10^2'}, ...
          'YTickLabel',{'10^{-3}','10^{-2}','10^{-1}','10^0','10^1','10^2'});
 
-colormap(bone); clim('auto');
+colormap(bone);
+clim([zlo zhi]);         
 
-cb = colorbar; cb.Ticks = -6:1:-2;
+cb = colorbar;
+cb.Ticks = -6:1:-2;
 
 xlabel('\nu'); ylabel('\lambda');
 title('log_{10}||b_{num}-b_{approx}||, \eta=1');
+
+%%
+grayscale = log10(Csel);
+[X,Y] = meshgrid(nu_vec,lambda_vec);
+Z = grayscale;
+
+bad = ~isfinite(Csel);
+Z(bad) = NaN;
+
+zlo = -9;  zhi = -2;
+Z = min(max(Z, zlo), zhi);
+Z(bad) = NaN;
+
+figure('Color','w');
+
+contourf(nu_vec, lambda_vec, Z);
+hold on
+hold off
+
+
+colormap(bone);
+clim([zlo zhi]);          
+
+cb = colorbar;
+cb.Ticks = -9:1:-2;
+
+set(gca, 'XScale','log', 'YScale','log', ...
+         'XLim',[1e-3 1e2], 'YLim',[1e-3 1e2], ...
+         'XTick',10.^(-3:2), 'YTick',10.^(-3:2), ...
+         'XTickLabel',{'10^{-3}','10^{-2}','10^{-1}','10^0','10^1','10^2'}, ...
+         'YTickLabel',{'10^{-3}','10^{-2}','10^{-1}','10^0','10^1','10^2'});
+
+colormap(bone);
+clim([zlo zhi]);        
+
+cb = colorbar;
+cb.Ticks = -9:1:-2;
+
+xlabel('\nu'); ylabel('\lambda');
+title('log_{10}||c_{num}-c_{approx}||, \eta=1');
